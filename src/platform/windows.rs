@@ -248,6 +248,11 @@ pub fn open_url(url: &str) {
     let _ = std::process::Command::new("explorer.exe").arg(url).spawn();
 }
 
+/// Brings the Claude desktop app to the front, through the link its own taskbar menu uses.
+pub fn focus_claude_app() -> Result<()> {
+    std::process::Command::new("explorer.exe").arg("claude://code/main-window").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Starts this exe as the app (no arguments), detached from the caller, so it outlives a bridge
 /// started by an agent.
 pub fn launch_app() -> Result<()> {

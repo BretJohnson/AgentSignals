@@ -110,6 +110,8 @@ fn run(shared: Shared, rx: Receiver<Cmd>, tx: Sender<Cmd>) {
     // The Codex sessions at the last read of the tab titles, and when.
     let mut codex_live: Vec<Session> = Vec::new();
     let mut codex_at: Option<Instant> = None;
+    // The settings the list was last filtered by: `show_desktop`, `show_remote`.
+    let mut showed: Option<(bool, bool)> = None;
     // Kept for the worker's life: dropping it stops the watching.
     let watcher = watch(tx.clone());
     let every = if watcher.is_some() { POLL } else { POLL_UNWATCHED };
@@ -133,6 +135,11 @@ fn run(shared: Shared, rx: Receiver<Cmd>, tx: Sender<Cmd>) {
         next_poll = Instant::now() + every;
         let now = state::now_ms();
         let mut new = poll(&dir, &mut files, |id| crate::restore::transcript(id).is_some());
+        let show = {
+            let st = shared.lock().unwrap();
+            (st.show_desktop, st.show_remote)
+        };
+        new.retain(|_, s| s.listed(show.0, show.1));
         // Codex writes no file per running session: its terminal tabs' titles tell which threads run
         // (Windows Terminal through UI Automation, Terminal on macOS through Apple Events).
         // Read at most once a second while one works, else every `POLL`: not on every look a Claude
@@ -174,7 +181,10 @@ fn run(shared: Shared, rx: Receiver<Cmd>, tx: Sender<Cmd>) {
             }
         }
         // Sessions already open when the app starts are not "started".
-        let events = if first { Vec::new() } else { state::diff(&live, &new, now) };
+        let mut events = if first { Vec::new() } else { state::diff(&live, &new, now) };
+        // Sessions a setting just listed or hid neither started nor closed.
+        let before = showed.replace(show).unwrap_or(show);
+        events.retain(|e| new.get(&e.pid).or(live.get(&e.pid)).is_none_or(|s| s.listed(before.0, before.1) && s.listed(show.0, show.1)));
         let changed = new != live;
         live = new;
         // Codex says only in its tab title that it waits for the user, which happens during a turn.
@@ -411,6 +421,20 @@ fn command(signals: &Signals, shared: &Shared, memory: &mut Memory, tx: &Sender<
                 if ids.iter().any(|id| st.unseen.remove(id)) {
                     st.version += 1;
                 }
+            }
+            let app = shared.lock().unwrap().sessions.iter().find(|s| (s.desktop || s.remote_control) && s.name.eq_ignore_ascii_case(&name)).cloned();
+            if let Some(s) = app {
+                let opened = if s.desktop {
+                    platform::focus_claude_app()
+                } else {
+                    platform::open_url(&format!("https://claude.ai/code/{}", s.remote));
+                    Ok(())
+                };
+                let mut st = shared.lock().unwrap();
+                st.notice = opened.as_ref().err().map(|e| Notice::Failed(e.clone()));
+                let fired = opened.map_or_else(|e| e, |()| "done".into());
+                st.log(Event { at_ms: state::now_ms(), pid: s.pid, session: name, kind: "focus".into(), busy_ms: 0, fired });
+                return;
             }
             let editor = shared.lock().unwrap().sessions.iter().find(|s| s.vscode && s.name.eq_ignore_ascii_case(&name)).map(|s| s.cwd.clone());
             match editor {
@@ -662,15 +686,14 @@ fn parse(v: &Value) -> Option<Session> {
     }
     let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     // Only sessions a click can bring forward are listed: one in a terminal (kind `interactive`,
-    // entrypoint `cli`) or in VS Code's panel. A background job (kind `bg`, run by Claude Code's
-    // own service with no window) and a one-shot `-p` run (entrypoint `sdk-cli`) are not.
+    // entrypoint `cli`), in VS Code's panel, in the Claude desktop app or through Remote Control. A
+    // background job (kind `bg`, run by Claude Code's own service with no window) and a one-shot
+    // `-p` run (entrypoint `sdk-cli`, no `bridgeSessionId`) are not.
     let kind_ok = matches!(text("kind").as_str(), "interactive" | "");
     let vscode = text("entrypoint") == "claude-vscode";
     let terminal = kind_ok && matches!(text("entrypoint").as_str(), "cli" | "");
-    if !terminal && !(kind_ok && vscode) {
-        return None;
-    }
-    Some(session_of(v, pid, false))
+    let s = session_of(v, pid, false);
+    (terminal || (kind_ok && (vscode || s.desktop || s.remote_control))).then_some(s)
 }
 
 /// A background job's session (kind `bg` with a `jobId`), listed only while no terminal tab shows it.
@@ -706,6 +729,8 @@ fn session_of(v: &Value, pid: u32, background: bool) -> Session {
         // also `interactive`, but with entrypoint `sdk-cli`.
         interactive: matches!(text("kind").as_str(), "interactive" | "") && matches!(text("entrypoint").as_str(), "cli" | ""),
         vscode: text("entrypoint") == "claude-vscode",
+        desktop: text("entrypoint") == "claude-desktop",
+        remote_control: text("entrypoint") == "sdk-cli" && !text("bridgeSessionId").is_empty(),
         background,
         codex: false,
         conversation: String::new(),
@@ -774,6 +799,17 @@ mod tests {
         // VS Code's Claude Code panel: listed, no terminal tab, never reopened in a terminal.
         let vs = session(r#"{"pid":5,"sessionId":"e","kind":"interactive","entrypoint":"claude-vscode","name":"e"}"#).unwrap();
         assert!(vs.vscode && !vs.interactive && !s.vscode);
+        // The Claude desktop app and Remote Control: listed, never reopened in a terminal, and each
+        // hidden by its own setting.
+        let desktop = session(r#"{"pid":6,"sessionId":"f","kind":"interactive","entrypoint":"claude-desktop","name":"f"}"#).unwrap();
+        assert!(desktop.desktop && !desktop.interactive && desktop.elsewhere());
+        assert!(desktop.listed(true, false) && !desktop.listed(false, true));
+        let remote = session(r#"{"pid":7,"sessionId":"g","kind":"interactive","entrypoint":"sdk-cli","name":"g","bridgeSessionId":"session_1"}"#).unwrap();
+        assert!(remote.remote_control && !remote.interactive && remote.elsewhere() && remote.remote == "session_1");
+        assert!(remote.listed(false, true) && !remote.listed(true, false));
+        // A terminal session with Remote Control on stays a terminal session.
+        let terminal = session(r#"{"pid":8,"sessionId":"h","kind":"interactive","entrypoint":"cli","name":"h","bridgeSessionId":"session_2"}"#).unwrap();
+        assert!(terminal.interactive && !terminal.elsewhere() && terminal.listed(false, false));
         // An older file: no kind, entrypoint, name or status.
         let old = session(r#"{"pid":4,"sessionId":"d","cwd":"C:\\Work\\shop"}"#).unwrap();
         assert!(old.interactive);

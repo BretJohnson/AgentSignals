@@ -94,6 +94,8 @@ struct App {
     theme: String,
     language: String,
     detect_questions: bool,
+    show_desktop: bool,
+    show_remote: bool,
     check_updates: bool,
     allow_start: bool,
     start_mode: String,
@@ -609,6 +611,8 @@ fn save_settings(app: &App) {
     st.theme = app.theme.clone();
     st.language = app.language.clone();
     st.detect_questions = app.detect_questions;
+    st.show_desktop = app.show_desktop;
+    st.show_remote = app.show_remote;
     st.check_updates = app.check_updates;
     st.allow_start = app.allow_start;
     st.start_mode = app.start_mode.clone();
@@ -662,6 +666,26 @@ fn settings_page(app: &mut App) -> Build<SkiaShape> {
                 |app, _cx, on| {
                     app.detect_questions = on;
                     save_settings(app);
+                },
+            ),
+            setting_switch(
+                tr("Show Claude desktop app sessions"),
+                tr("Sessions that run in the Claude desktop app, marked APP. A click brings the app to the front."),
+                |app| app.show_desktop,
+                |app, _cx, on| {
+                    app.show_desktop = on;
+                    save_settings(app);
+                    let _ = app.tx.send(Cmd::FilesChanged);
+                },
+            ),
+            setting_switch(
+                tr("Show Remote Control sessions"),
+                tr("Sessions you run on this computer from claude.ai or the Claude app, marked RC. A click opens them on claude.ai."),
+                |app| app.show_remote,
+                |app, _cx, on| {
+                    app.show_remote = on;
+                    save_settings(app);
+                    let _ = app.tx.send(Cmd::FilesChanged);
                 },
             ),
             setting_switch(
@@ -1554,18 +1578,18 @@ fn menu_panel() -> Build<SkiaShape> {
                     menu_item("🎨", tr("Tint"), open_palette),
                     // A terminal tab only: the session restarts there in the new mode.
                     menu_item("🔐", tr("Permission mode"), show_modes).observe(|me, app: &App| {
-                        let elsewhere = app.menu.as_ref().is_some_and(|m| app.sessions.iter().any(|s| (s.vscode || s.background) && s.name == m.name));
+                        let elsewhere = app.menu.as_ref().is_some_and(|m| app.sessions.iter().any(|s| s.elsewhere() && s.name == m.name));
                         me.set_is_visible(!elsewhere && !menu_is_codex(app));
                     }),
-                    // A terminal tab only: a VS Code panel is closed in VS Code, a background job is
-                    // stopped instead.
+                    // A terminal tab only: VS Code, the Claude app and claude.ai close their own sessions, a
+                    // background job is stopped instead.
                     menu_item("❌", tr("Close session"), |app, _cx| {
                         if let Some(m) = &mut app.menu {
                             m.confirm = true;
                         }
                     })
                     .observe(|me, app: &App| {
-                        let elsewhere = app.menu.as_ref().is_some_and(|m| app.sessions.iter().any(|s| (s.vscode || s.background) && s.name == m.name));
+                        let elsewhere = app.menu.as_ref().is_some_and(|m| app.sessions.iter().any(|s| s.elsewhere() && s.name == m.name));
                         me.set_is_visible(!elsewhere);
                     }),
                     menu_item("⏹", tr("Stop job"), |app, _cx| {
@@ -1793,6 +1817,10 @@ fn session_row(pid: u32, name: String) -> Build<SkiaShape> {
             };
             let place = if s.vscode {
                 format!(", {}", tr("in VS Code"))
+            } else if s.desktop {
+                format!(", {}", tr("in the Claude desktop app"))
+            } else if s.remote_control {
+                format!(", {}", tr("through Remote Control"))
             } else if s.background {
                 format!(", {}", tr("in the background"))
             } else {
@@ -1802,6 +1830,10 @@ fn session_row(pid: u32, name: String) -> Build<SkiaShape> {
             me.set_accessibility_label(format!("{}{agent}, {status}{place}", s.name));
             let hint = if s.vscode {
                 tr("Brings its VS Code window to the front")
+            } else if s.desktop {
+                tr("Brings the Claude app to the front")
+            } else if s.remote_control {
+                tr("Opens it on claude.ai")
             } else if s.background {
                 tr("Runs in the background; a click opens it in a terminal tab")
             } else {
@@ -1852,15 +1884,20 @@ fn session_row(pid: u32, name: String) -> Build<SkiaShape> {
                         let icons = state::rule_icons(&app.rules, &name);
                         me.set_text(if icons.is_empty() { name.clone() } else { format!("{name}  {icons}") });
                     }),
-                    // Runs in VS Code, or as a background job, not in a terminal.
+                    // Runs in VS Code, the Claude app, through Remote Control or as a background job, not in a terminal.
                     SkiaShape::new()
                         .corner_radius(4)
                         .background_color(hex(pal().border))
                         .padding((5, 1, 5, 1))
                         .vertical_options(LayoutOptions::Center)
-                        .observe(move |me, app: &App| me.set_is_visible(app.session(pid).is_some_and(|s| s.vscode || s.background)))
+                        .observe(move |me, app: &App| me.set_is_visible(app.session(pid).is_some_and(|s| s.elsewhere())))
                         .children((label("", 10).text_color(hex(pal().text_body)).observe(move |me, app: &App| {
-                            me.set_text(if app.session(pid).is_some_and(|s| s.background) { "BG" } else { "VSC" });
+                            me.set_text(match app.session(pid) {
+                                Some(s) if s.background => "BG",
+                                Some(s) if s.desktop => "APP",
+                                Some(s) if s.remote_control => "RC",
+                                _ => "VSC",
+                            });
                         }),)),
                 )),
                 label("", 12).text_color(hex(pal().text_soft)).max_lines(2).observe(move |me, app: &App| {
@@ -2073,6 +2110,8 @@ fn sync(app: &mut App, cx: &mut Cx) {
         app.theme = st.theme.clone();
         app.language = st.language.clone();
         app.detect_questions = st.detect_questions;
+        app.show_desktop = st.show_desktop;
+        app.show_remote = st.show_remote;
         app.check_updates = st.check_updates;
         app.allow_start = st.allow_start;
         app.start_mode = st.start_mode.clone();
@@ -2217,6 +2256,8 @@ pub fn run() {
             theme: String::new(),
             language: String::new(),
             detect_questions: true,
+            show_desktop: true,
+            show_remote: true,
             check_updates: true,
             allow_start: false,
             start_mode: String::new(),
@@ -2301,6 +2342,8 @@ mod menu_keys {
             theme: String::new(),
             language: String::new(),
             detect_questions: true,
+            show_desktop: true,
+            show_remote: true,
             check_updates: true,
             allow_start: false,
             start_mode: String::new(),
