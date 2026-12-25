@@ -238,6 +238,8 @@ impl Codex {
                 named: true,
                 interactive: true,
                 vscode: false,
+                desktop: false,
+                remote_control: false,
                 background: false,
                 codex: true,
                 conversation: String::new(),

@@ -50,7 +50,8 @@ pub struct SessionInfo {
     pub note: String,
     /// Epoch ms the status started (closed: when it closed, 0 when unknown).
     pub since_ms: u64,
-    /// Where it runs: `terminal`, `vscode`, `background` (a job without a window) or `closed`.
+    /// Where it runs: `terminal`, `vscode`, `desktop` (the Claude desktop app), `remote`
+    /// (Remote Control, no window here), `background` (a job without a window) or `closed`.
     pub place: &'static str,
     /// Its process, while it runs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,6 +85,10 @@ pub fn sessions(shared: &Shared) -> Vec<SessionInfo> {
             since_ms: s.since_ms,
             place: if s.vscode {
                 "vscode"
+            } else if s.desktop {
+                "desktop"
+            } else if s.remote_control {
+                "remote"
             } else if s.background {
                 "background"
             } else {

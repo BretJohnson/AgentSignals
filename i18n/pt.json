@@ -162,5 +162,13 @@
  "Accept edits": "Aceitar edições",
  "Auto": "Auto",
  "Bypass permissions": "Ignorar permissões",
- "Manual": "Manual"
+ "Manual": "Manual",
+ "Show Claude desktop app sessions": "Mostrar sessões do app de desktop do Claude",
+ "Show Remote Control sessions": "Mostrar sessões do Remote Control",
+ "Sessions that run in the Claude desktop app, marked APP. A click brings the app to the front.": "Sessões que rodam no app de desktop do Claude, marcadas com APP. Um clique traz o app para a frente.",
+ "Sessions you run on this computer from claude.ai or the Claude app, marked RC. A click opens them on claude.ai.": "Sessões que você executa neste computador pelo claude.ai ou pelo app Claude, marcadas com RC. Um clique as abre no claude.ai.",
+ "in the Claude desktop app": "no app de desktop do Claude",
+ "through Remote Control": "pelo Remote Control",
+ "Brings the Claude app to the front": "Traz o app Claude para a frente",
+ "Opens it on claude.ai": "Abre no claude.ai"
 }

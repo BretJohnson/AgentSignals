@@ -47,7 +47,8 @@ closed. While signals are muted it shows **Muted**; a click turns them back on.
 - **Appearance**: theme (System, Dark, Light) and language (System or one of the eight).
 - **Signals**: **Mute all signals** silences every signal, for example during a call. Status
   changes are still listed under Recent.
-- **Sessions**: **Detect questions** turns the blue "asked you something" status on or off; the
+- **Sessions**: **Detect questions** turns the blue "asked you something" status on or off; **Show
+  Claude desktop app sessions** and **Show Remote Control sessions** list or hide those; the
   folder that sessions started in your home folder reopen in.
 - **App**: **Keep window on top**, **Start with Windows** (on macOS **Open at login**), **Check for
   updates**.
@@ -90,7 +91,9 @@ on top (the question asked last, the session that finished or closed last).
 
 - **Click** a row: its terminal tab comes to the front. Click a closed (gray) row and it opens
   again in the terminal, with its conversation. A row with a **VSC** chip is a session in VS Code's
-  Claude Code panel: a click brings that VS Code window to the front.
+  Claude Code panel: a click brings that VS Code window to the front. **APP** is a session in the
+  Claude desktop app: a click brings the app to the front, not the session in it. **RC** is a session
+  that runs on this computer through Remote Control: a click opens it on claude.ai.
 - **Right-click** a row (or the Menu key):
   - **📋 Copy name**: the session's name, to paste into a message to it or to another agent.
   - **💬 Answers**: every question you asked in the session with the start of Claude's answer,
@@ -148,6 +151,8 @@ Rows, menu items and the switches light up under the mouse.
 | ⚪ gray dot | The session is idle: it finished and has nothing to do. |
 | ⚪ gray dot, gray name, "closed 2h" | The session is closed: its terminal is gone. Click to reopen it. |
 | **VSC** chip | The session runs in VS Code's Claude Code panel, not in a terminal. |
+| **APP** chip | The session runs in the Claude desktop app. |
+| **RC** chip | The session runs on this computer through Remote Control (claude.ai or the Claude app). |
 | orange asterisk before the name | A Claude Code session. |
 | prompt badge before the name | An OpenAI Codex CLI session. |
 | ✋ 1m | Waiting for you, for 1 minute so far. |
@@ -170,7 +175,8 @@ Rows, menu items and the switches light up under the mouse.
 ## Under the hood
 
 - **Sessions** come from Claude Code's own registry, `~/.claude/sessions/<pid>.json` (name, `busy`
-  / `idle` / `waiting`). No hooks, nothing to configure in Claude Code.
+  / `idle` / `waiting`). No hooks, nothing to configure in Claude Code. One-shot `claude -p` and SDK
+  runs are not listed.
 - **Asked you something** (`question`, blue) is the app's own status, detected from the end of each
   session's conversation file (`~/.claude/projects/...`): Claude ended its turn, and its last
   paragraph (or the one before a list of options or sources) has a line ending with a question

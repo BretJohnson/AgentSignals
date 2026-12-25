@@ -162,5 +162,13 @@
  "Accept edits": "Принимать правки",
  "Auto": "Авто",
  "Bypass permissions": "Без проверки прав",
- "Manual": "Вручную"
+ "Manual": "Вручную",
+ "Show Claude desktop app sessions": "Показывать сессии приложения Claude для компьютера",
+ "Show Remote Control sessions": "Показывать сессии Remote Control",
+ "Sessions that run in the Claude desktop app, marked APP. A click brings the app to the front.": "Сессии, которые работают в приложении Claude для компьютера, с меткой APP. Щелчок выводит приложение на передний план.",
+ "Sessions you run on this computer from claude.ai or the Claude app, marked RC. A click opens them on claude.ai.": "Сессии, которые вы запускаете на этом компьютере с claude.ai или из приложения Claude, с меткой RC. Щелчок открывает их на claude.ai.",
+ "in the Claude desktop app": "в приложении Claude для компьютера",
+ "through Remote Control": "через Remote Control",
+ "Brings the Claude app to the front": "Выводит приложение Claude на передний план",
+ "Opens it on claude.ai": "Открывает её на claude.ai"
 }

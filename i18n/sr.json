@@ -162,5 +162,13 @@
  "Accept edits": "Prihvati izmene",
  "Auto": "Auto",
  "Bypass permissions": "Zaobiđi dozvole",
- "Manual": "Ručno"
+ "Manual": "Ručno",
+ "Show Claude desktop app sessions": "Prikaži sesije desktop aplikacije Claude",
+ "Show Remote Control sessions": "Prikaži Remote Control sesije",
+ "Sessions that run in the Claude desktop app, marked APP. A click brings the app to the front.": "Sesije koje rade u desktop aplikaciji Claude, označene sa APP. Klik dovodi aplikaciju u prvi plan.",
+ "Sessions you run on this computer from claude.ai or the Claude app, marked RC. A click opens them on claude.ai.": "Sesije koje pokrećeš na ovom računaru sa claude.ai ili iz aplikacije Claude, označene sa RC. Klik ih otvara na claude.ai.",
+ "in the Claude desktop app": "u desktop aplikaciji Claude",
+ "through Remote Control": "preko Remote Control-a",
+ "Brings the Claude app to the front": "Dovodi aplikaciju Claude u prvi plan",
+ "Opens it on claude.ai": "Otvara je na claude.ai"
 }

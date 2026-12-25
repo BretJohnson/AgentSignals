@@ -30,6 +30,12 @@ pub struct Session {
     /// Runs in the Claude Code panel of VS Code (entrypoint `claude-vscode`): no terminal tab, a
     /// click brings its VS Code window to the front instead.
     pub vscode: bool,
+    /// Runs in the Claude desktop app (entrypoint `claude-desktop`): a click brings the app forward.
+    pub desktop: bool,
+    /// Runs on this computer for claude.ai or the Claude app (`claude remote-control`: entrypoint
+    /// `sdk-cli` with a `bridgeSessionId`): no window here, a click opens it on claude.ai. A terminal
+    /// session with Remote Control turned on is a terminal session.
+    pub remote_control: bool,
     /// A background job (kind `bg`) no terminal tab shows any more: nothing to bring forward, it
     /// can only be stopped.
     pub background: bool,
@@ -50,6 +56,19 @@ pub struct Session {
     pub cwd: String,
     /// Epoch ms the status started.
     pub since_ms: u64,
+}
+
+impl Session {
+    /// No terminal tab of its own, so nothing that needs one (closing it, restarting it in another
+    /// permission mode) is offered.
+    pub fn elsewhere(&self) -> bool {
+        self.vscode || self.desktop || self.remote_control || self.background
+    }
+
+    /// Listed under these settings (`State::show_desktop`, `State::show_remote`).
+    pub fn listed(&self, desktop: bool, remote: bool) -> bool {
+        (desktop || !self.desktop) && (remote || !self.remote_control)
+    }
 }
 
 /// What a signal does. Text fields take `{name}` and `{waiting}`.
@@ -191,6 +210,9 @@ pub struct State {
     pub theme: String,
     pub language: String,
     pub detect_questions: bool,
+    /// List the sessions of the Claude desktop app, and those that run through Remote Control.
+    pub show_desktop: bool,
+    pub show_remote: bool,
     pub check_updates: bool,
     /// Connected agents may start new sessions (MCP start_session), and the permission mode those
     /// start in ("default", "acceptEdits", "auto", "bypassPermissions").
@@ -238,6 +260,10 @@ struct Settings {
     #[serde(default = "yes")]
     detect_questions: bool,
     #[serde(default = "yes")]
+    show_desktop: bool,
+    #[serde(default = "yes")]
+    show_remote: bool,
+    #[serde(default = "yes")]
     check_updates: bool,
     #[serde(default)]
     allow_start: bool,
@@ -260,7 +286,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { tints: Default::default(), skipped_update: String::new(), theme: dark(), language: String::new(), detect_questions: true, check_updates: true, allow_start: false, start_mode: ask() }
+        Settings { tints: Default::default(), skipped_update: String::new(), theme: dark(), language: String::new(), detect_questions: true, show_desktop: true, show_remote: true, check_updates: true, allow_start: false, start_mode: ask() }
     }
 }
 
@@ -288,6 +314,8 @@ impl State {
             theme: settings.theme,
             language: settings.language,
             detect_questions: settings.detect_questions,
+            show_desktop: settings.show_desktop,
+            show_remote: settings.show_remote,
             check_updates: settings.check_updates,
             allow_start: settings.allow_start,
             start_mode: settings.start_mode,
@@ -326,6 +354,8 @@ impl State {
             theme: self.theme.clone(),
             language: self.language.clone(),
             detect_questions: self.detect_questions,
+            show_desktop: self.show_desktop,
+            show_remote: self.show_remote,
             check_updates: self.check_updates,
             allow_start: self.allow_start,
             start_mode: self.start_mode.clone(),
@@ -589,7 +619,7 @@ mod tests {
     use super::*;
 
     fn s(pid: u32, status: &str, since_ms: u64) -> Session {
-        Session { pid, id: String::new(), name: format!("s{pid}"), named: true, interactive: true, vscode: false, background: false, codex: false, conversation: String::new(), title: String::new(), remote: String::new(), status: status.into(), waiting_for: String::new(), cwd: String::new(), since_ms }
+        Session { pid, id: String::new(), name: format!("s{pid}"), named: true, interactive: true, vscode: false, desktop: false, remote_control: false, background: false, codex: false, conversation: String::new(), title: String::new(), remote: String::new(), status: status.into(), waiting_for: String::new(), cwd: String::new(), since_ms }
     }
 
     fn map(list: &[Session]) -> HashMap<u32, Session> {

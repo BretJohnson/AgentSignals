@@ -134,6 +134,13 @@ pub fn set_start_at_login(on: bool) -> Result<()> {
 pub fn open_url(url: &str) {
     let _ = Command::new("open").arg(url).spawn();
 }
+
+/// Brings the Claude desktop app to the front.
+pub fn focus_claude_app() -> Result<()> {
+    let out = Command::new("/usr/bin/open").args(["-b", "com.anthropic.claudefordesktop"]).output().map_err(|e| format!("open: {e}"))?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
 /// macOS installs it as a plain executable; the native installer and both Homebrew prefixes below.
 pub const CLAUDE_PROGRAMS: &[&str] = &["claude"];
 
